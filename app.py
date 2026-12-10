@@ -1,12 +1,13 @@
 from datetime import datetime, date
 from pathlib import Path
 import json
+import hashlib
 import joblib
 import numpy as np
 import pandas as pd
 import altair as alt
 import streamlit as st
-from model_pipeline import make_input
+from model_pipeline import make_input, load_schema
 
 ROOT = Path(__file__).resolve().parent
 st.set_page_config(page_title='CareerSignal | Prediksi Pindah Kerja', layout='wide', initial_sidebar_state='collapsed')
@@ -66,18 +67,27 @@ body,p,button,label{font-family:'DM Sans',Arial,sans-serif}
 
 
 @st.cache_resource
-def load_model():
-    return joblib.load(ROOT/'artifacts'/'model.joblib')
+def load_model(expected_hash):
+    path = ROOT / 'artifacts' / 'model.joblib'
+    if hashlib.sha256(path.read_bytes()).hexdigest() != expected_hash:
+        raise ValueError('model.joblib dan metadata.json berbeda versi. Unggah keduanya dari paket yang sama.')
+    return joblib.load(path)
 
 @st.cache_data
 def load_metadata():
-    return json.loads((ROOT/'artifacts'/'metadata.json').read_text())
+    return json.loads((ROOT/'artifacts'/'metadata.json').read_text(encoding='utf-8'))
 
 try:
     meta = load_metadata()
-    model = load_model()
-except (FileNotFoundError, ImportError, ValueError) as exc:
-    st.error('Model tidak dapat dimuat. Pastikan artifacts/model.joblib, metadata.json, dan dependensi tersedia.')
+    schema = load_schema()
+    if meta['feature_count'] != 21 or set(meta['features']) != {f['name'] for f in schema['fields']}:
+        raise ValueError('Metadata bukan versi Random Forest 21 fitur.')
+    if meta['model_sha256'] != '9ebb5be5821552265ae3048414020d11719d2ad8c1b2dedd27939988617bc8f6':
+        raise ValueError('Metadata tidak cocok dengan model ekspor terbaru. Unggah paket lengkap.')
+    model = load_model(meta['model_sha256'])
+except Exception as exc:
+    st.error('Model tidak dapat dimuat. Periksa file artifacts dan requirements.txt di branch deployment.')
+    st.code(f'{type(exc).__name__}: {exc}', language='text')
     st.stop()
 
 m = meta['metrics']; threshold = meta['threshold']
@@ -316,13 +326,19 @@ with tab_eval:
         st.dataframe(table.style.format({c:'{:.2%}' for c in ['Accuracy','Precision','Recall','F1-score']}),hide_index=True,use_container_width=True)
         st.caption('Direct memakai fitur mentah termasuk proxy berisiko leakage; tidak dijadikan pilihan deployment. Skenario tuning mengeluarkan fitur berisiko leakage.')
     st.markdown('**Seleksi fitur terarah (validation)**')
-    selection=pd.read_csv(ROOT/'artifacts'/'seleksi_21_14_9.csv')
-    st.dataframe(selection[['Skenario','Jumlah fitur','Accuracy','Precision','Recall','F1','Lolos']].style.format({k:'{:.2%}' for k in ['Accuracy','Precision','Recall','F1']}),hide_index=True,use_container_width=True)
-    st.caption('Toleransi penurunan: accuracy dan F1 maksimal 0,5 poin persentase, recall maksimal 1 poin. Reduksi 14 dan 9 fitur tidak lolos. Ini bukan bukti bahwa 21 fitur adalah minimum global.')
+    if (ROOT/'artifacts'/'seleksi_21_14_9.csv').is_file():
+        selection=pd.read_csv(ROOT/'artifacts'/'seleksi_21_14_9.csv')
+        st.dataframe(selection[['Skenario','Jumlah fitur','Accuracy','Precision','Recall','F1','Lolos']].style.format({k:'{:.2%}' for k in ['Accuracy','Precision','Recall','F1']}),hide_index=True,use_container_width=True)
+        st.caption('Toleransi penurunan: accuracy dan F1 maksimal 0,5 poin persentase, recall maksimal 1 poin. Reduksi 14 dan 9 fitur tidak lolos. Ini bukan bukti bahwa 21 fitur adalah minimum global.')
+    else:
+        st.warning('File artifacts/seleksi_21_14_9.csv belum tersedia di repository.')
     st.markdown('**Ablation gaji dan lama pengalaman (validation)**')
-    ablation=pd.read_csv(ROOT/'artifacts'/'ablation_rf.csv')
-    st.dataframe(ablation[['Fitur','Accuracy','Precision','Recall','F1']].style.format({k:'{:.2%}' for k in ['Accuracy','Precision','Recall','F1']}),hide_index=True,use_container_width=True)
-    st.caption('Lama pengalaman dihapus karena redundansi tinggi terhadap estimasi gaji dan hasil F1 validation lebih baik.')
+    if (ROOT/'artifacts'/'ablation_rf.csv').is_file():
+        ablation=pd.read_csv(ROOT/'artifacts'/'ablation_rf.csv')
+        st.dataframe(ablation[['Fitur','Accuracy','Precision','Recall','F1']].style.format({k:'{:.2%}' for k in ['Accuracy','Precision','Recall','F1']}),hide_index=True,use_container_width=True)
+        st.caption('Lama pengalaman dihapus karena redundansi tinggi terhadap estimasi gaji dan hasil F1 validation lebih baik.')
+    else:
+        st.warning('File artifacts/ablation_rf.csv belum tersedia di repository.')
     importance_path=ROOT/'artifacts'/'importance.csv'
     if importance_path.exists():
         st.markdown('**Fitur penting menurut evaluasi internal**')

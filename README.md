@@ -56,3 +56,9 @@ python train_model.py UAS_DS_BENGKOD.csv
 **Sudah diuji:** pemuatan joblib, skema 21 fitur, dua kelas profil sintetis, input kosong, kategori baru, kesesuaian kelas dan skor pada seluruh 1.916 data testing dengan kolom tereliminasi diisi missing, kesesuaian confusion matrix dan metrik, reproduksi training konfigurasi final, kompilasi Python.
 
 **Belum diuji:** Streamlit AppTest/browser dan deployment publik. Streamlit tidak tersedia di lingkungan pengujian backend; instalasi gagal karena jaringan. Jalankan tes `--ui` setelah memasang dependensi. Skor model bukan probabilitas terkalibrasi. Data uji pernah dipakai dalam eksperimen sebelumnya; belum ada validasi eksternal. Aplikasi hanya demonstrasi akademik, bukan dasar tunggal keputusan rekrutmen terhadap individu.
+
+## Hotfix deployment: schema.json
+
+Paket hotfix memiliki `app.py` di root ZIP. Ekstrak dan salin seluruh isi ke root repository pada branch yang benar. Pastikan `artifacts/model.joblib`, `artifacts/metadata.json`, `artifacts/schema.json`, dan CSV evaluasi terlihat di GitHub. `schema.json` memiliki fallback yang identik untuk kebutuhan inferensi, tetapi sebaiknya tetap diunggah. Aplikasi memverifikasi kecocokan hash model/metadata dan menampilkan pesan diagnostik bila paket tercampur. Tidak ada perubahan model, threshold, fitur, atau hasil evaluasi.
+
+Uji startup adapter dengan dan tanpa schema.json menggunakan `python test_schema_fallback.py`.

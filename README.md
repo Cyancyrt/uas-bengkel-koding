@@ -1,10 +1,19 @@
 # CareerSignal — Prediksi Keinginan Pindah Kerja
 
-Aplikasi Streamlit untuk proyek UAS Bengkel Koding Data Science 2026/2027. Menggunakan Random Forest yang dipilih berdasarkan F1 OOF notebook Optimasi Terkontrol dengan threshold **0.5233544005173285**. Model sudah dilatih dan disimpan bersama pipeline; tidak perlu training saat aplikasi dibuka.
+Versi diperbarui berdasarkan `notebook/UAS_Seleksi_Terarah_Colab.ipynb`. Desain CareerSignal, wizard tiga langkah, profil simulasi, tab Kinerja model dan Cara kerja dipertahankan. Model deployment adalah **Random Forest 21 fitur**, hasil ekspor notebook, bukan model yang dilatih ulang saat aplikasi dibuka.
 
-## Menjalankan lokal
+## Model dan evaluasi
 
-Gunakan Python 3.12 agar sesuai dengan lingkungan pengujian. Buka terminal pada folder ini:
+- 100 pohon, max_depth 14, min_samples_leaf 5, max_features sqrt, random_state 42.
+- Threshold standar 0,5 (kelas 1 jika skor > 0,5; tie kelas 0 mengikuti predict estimator).
+- Split 80:10:10: 15.326 training, 1.916 validation, 1.916 testing; 19.158 baris setelah deduplikasi.
+- Lama pengalaman dihapus; estimasi gaji dipertahankan. Empat fitur ID, kode departemen, resign, akses lamaran LinkedIn tidak diminta. Reduksi 14 dan 9 fitur tidak lolos toleransi validation.
+- Testing: accuracy 80,53%; precision 58,64%; recall 74,00%; F1 65,43%. Confusion matrix [[1190,249],[124,353]].
+- XGBoost merupakan pembanding tambahan, bukan model deployment. Pemilihan model wajib berdasarkan F1 validation.
+
+## Jalankan lokal
+
+Gunakan Python 3.13 (runtime pengujian backend); Python 3.12 juga dapat dipilih apabila semua dependensi yang dipin berhasil diinstal.
 
 ```bash
 python -m venv .venv
@@ -14,39 +23,36 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-## Deployment Streamlit Community Cloud
+## Deploy / perbarui Streamlit Community Cloud
 
-1. Buat repository GitHub dan upload isi folder ini (termasuk `artifacts/`, `.streamlit/`, `notebook/`, `requirements.txt`). Jangan hanya upload `app.py`.
-2. Buka https://share.streamlit.io/ lalu pilih **Create app**.
-3. Pilih repository, branch, dan main file `app.py`. Gunakan Python 3.12 pada pengaturan jika tersedia.
-4. Klik Deploy, tunggu dependensi terpasang, lalu uji profil simulasi dan tab evaluasi. Masukkan link publik Streamlit pada pengumpulan UAS.
+1. Ekstrak ZIP. Salin seluruh isi folder ke repository lama; ganti file yang namanya sama. Hapus notebook lama jika tidak diperlukan. Jangan hanya mengganti joblib karena class preprocessing dan schema berubah.
+2. Commit dan push ke branch yang digunakan Streamlit. `app.py` tetap main file.
+3. Buka pengelolaan aplikasi di https://share.streamlit.io/ dan reboot jika aplikasi belum memuat versi terbaru. Gunakan Python 3.13 jika tersedia.
+4. Uji profil simulasi, wizard manual dan tab evaluasi. Cek 21 input dan accuracy 80,53%.
+
+Dataset asli tidak diperlukan untuk menjalankan aplikasi dan tidak disertakan sebagai file CSV mentah. Notebook menyimpan output eksperimen; tinjau output sebelum mempublikasikan repository.
 
 ## Struktur
 
-- `app.py`: antarmuka prediksi, evaluasi dan metodologi.
-- `model_pipeline.py`: fungsi/kelas preprocessing dan Random Forest portabel untuk joblib.
-- `artifacts/model.joblib`: model dan preprocessing yang sudah dilatih.
-- `artifacts/metadata.json`: schema input, profil simulasi, threshold dan hasil evaluasi model yang diserialisasi.
-- `artifacts/comparison.csv`, `artifacts/importance.csv`: hasil notebook.
-- `train_model.py`: reproduksi konfigurasi akhir dari CSV asli; tidak melakukan tuning ulang.
-- `test_app.py`: pengujian fungsional form, kedua kelas prediksi, input kosong, dan konsistensi model (`python test_app.py`).
-- `notebook/`: notebook UAS berisi eksperimen yang telah dieksekusi.
+- `app.py`: UI CareerSignal.
+- `model_utils.py`: preprocessing dan wrapper model sesuai ekspor joblib; diperlukan untuk deserialisasi.
+- `inference.py`, `model_pipeline.py`: adapter input sesuai schema notebook.
+- `artifacts/model.joblib`: pipeline terlatih yang disalin tanpa modifikasi dari hasil eksperimen terbaru.
+- `artifacts/schema.json`, `metadata.json`: schema, profil simulasi, konfigurasi, metrik, hash model dan dataset.
+- `artifacts/*.csv`: hasil eksperimen notebook, termasuk sembilan eksperimen wajib, XGBoost, regularisasi dan seleksi fitur.
+- `notebook/`: notebook terbaru.
+- `test_app.py`: verifikasi backend dan pengujian Streamlit opsional.
+- `train_model.py`: verifikasi reproduksi model akhir (tidak menimpa model deployment).
 
-## Reproduksi model (opsional)
-
-Dataset asli tidak disertakan dalam paket aplikasi; letakkan `UAS_DS_BENGKOD.csv` pada folder ini atau masukkan path lengkap. Jalankan:
+## Pengujian
 
 ```bash
+python test_app.py
+python test_app.py --ui
+# Opsional, jika memiliki CSV asli:
 python train_model.py UAS_DS_BENGKOD.csv
 ```
 
-Model dipasang pada data latih 80%, oversampling hanya pada train. Hasil evaluasi disimpan di metadata. Konfigurasi sama dengan notebook; versi scikit-learn runtime deployment adalah 1.8.0 (notebook Colab memakai 1.6.1). Jangan mencampur versi scikit-learn saat load joblib. Profil contoh bersifat sintetis. Tidak ada data peserta atau input aplikasi disimpan di aplikasi.
+**Sudah diuji:** pemuatan joblib, skema 21 fitur, dua kelas profil sintetis, input kosong, kategori baru, kesesuaian kelas dan skor pada seluruh 1.916 data testing dengan kolom tereliminasi diisi missing, kesesuaian confusion matrix dan metrik, reproduksi training konfigurasi final, kompilasi Python.
 
-## Demonstrasi
-
-1. Buka tab Prediksi peserta, pilih profil simulasi Karier stabil atau Eksplorasi karier.
-2. Tekan Jalankan prediksi. Jelaskan label 0/1, skor model, dan threshold OOF.
-3. Buka Evaluasi model untuk confusion matrix, perbandingan 9 eksperimen, dan feature importance.
-4. Jelaskan bahwa skor model bukan peluang terkalibrasi dan fitur berisiko leakage sengaja dikeluarkan.
-
-**Catatan:** model untuk tujuan pembelajaran, bukan penilaian otomatis terhadap karyawan atau calon pelamar. Aplikasi tidak meminta ID peserta, status resign, kode departemen, atau aktivitas melamar LinkedIn.
+**Belum diuji:** Streamlit AppTest/browser dan deployment publik. Streamlit tidak tersedia di lingkungan pengujian backend; instalasi gagal karena jaringan. Jalankan tes `--ui` setelah memasang dependensi. Skor model bukan probabilitas terkalibrasi. Data uji pernah dipakai dalam eksperimen sebelumnya; belum ada validasi eksternal. Aplikasi hanya demonstrasi akademik, bukan dasar tunggal keputusan rekrutmen terhadap individu.

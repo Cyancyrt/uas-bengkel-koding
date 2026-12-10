@@ -86,7 +86,7 @@ st.sidebar.caption('Proyek UAS Data Science. Detail teknis model tersedia di tab
 st.sidebar.markdown('---')
 st.sidebar.markdown(f'''<div class="side-stat"><small>MODEL TERPILIH</small><strong>Random Forest</strong><small>100 pohon · depth 14</small></div>
 <div class="side-stat"><small>DATA SETELAH DEDUPLIKASI</small><strong>{meta['unique_rows']:,}</strong><small>Profil unik</small></div>
-<div class="side-stat"><small>AMBANG KEPUTUSAN</small><strong>{threshold:.4f}</strong><small>Ditentukan dari CV training</small></div>''', unsafe_allow_html=True)
+<div class="side-stat"><small>AMBANG KEPUTUSAN</small><strong>{threshold:.4f}</strong><small>Ambang standar model (0,5)</small></div>''', unsafe_allow_html=True)
 st.sidebar.markdown('---')
 st.sidebar.caption('Model untuk pembelajaran, bukan dasar tunggal pengambilan keputusan rekrutmen. Tidak menyimpan input pengguna.')
 
@@ -101,7 +101,6 @@ LABELS = {
     'status_kuliah':('Apakah sedang kuliah?','Pilih tidak kuliah, penuh waktu, atau paruh waktu.'),
     'indeks_pembangunan_kota':('Indeks pembangunan kota','Angka 0–1 dari dataset. Contoh 0,920; bukan IPM skala 0–100. Kosongkan jika tidak tahu.'),
     'pengalaman_relevan':('Pernah bekerja di bidang terkait?','Pilih Ada bila memiliki pengalaman terkait bidang data science.'),
-    'lama_pengalaman_thn':('Sudah berapa lama bekerja?','Total pengalaman kerja, dalam tahun.'),
     'ukuran_perusahaan':('Berapa jumlah karyawan perusahaan?','Pilih kisaran jumlah seluruh karyawan, bukan hanya tim Anda.'),
     'tipe_perusahaan':('Jenis perusahaan saat ini','Contoh swasta (PT), startup, pemerintah, atau LSM.'),
     'jeda_pindah_kerja_thn':('Kapan terakhir berganti pekerjaan?','Dalam tahun; pilih belum pernah jika belum pernah berganti pekerjaan.'),
@@ -129,7 +128,7 @@ def to_date(value):
 
 STAGES = [
     ('Profil & pendidikan', 'Ceritakan latar belakang peserta.', ['kode_kota','indeks_pembangunan_kota','jenis_kelamin','pendidikan','jurusan','status_kuliah']),
-    ('Pekerjaan & penghasilan', 'Ceritakan kondisi pekerjaan saat ini.', ['pengalaman_relevan','lama_pengalaman_thn','ukuran_perusahaan','tipe_perusahaan','jeda_pindah_kerja_thn','skor_kepuasan_kerja','persentase_kenaikan_gaji','estimasi_gaji_bulanan_juta','jarak_rumah_ke_kantor_km']),
+    ('Pekerjaan & penghasilan', 'Ceritakan kondisi pekerjaan saat ini.', ['pengalaman_relevan','ukuran_perusahaan','tipe_perusahaan','jeda_pindah_kerja_thn','skor_kepuasan_kerja','persentase_kenaikan_gaji','estimasi_gaji_bulanan_juta','jarak_rumah_ke_kantor_km']),
     ('Pelatihan & aktivitas', 'Ceritakan pengalaman mengikuti pelatihan.', ['tanggal_daftar','sumber_info','skor_tes_awal','jam_pelatihan','jumlah_modul_selesai','kegiatan_ekstrakurikuler','sertifikasi_it'])
 ]
 assert sorted(k for _,_,items in STAGES for k in items)==sorted(meta['features']), 'Fitur aplikasi berbeda dengan model.'
@@ -161,7 +160,7 @@ def predict_draft():
     values=st.session_state.draft
     frame=make_input(values,meta['features'])
     score=float(model.predict_proba(frame)[0,list(model.classes_).index(1)])
-    label=int(model.predict(frame)[0]); assert label==int(score>=threshold)
+    label=int(model.predict(frame)[0]); assert label==int(score>threshold)
     dt=to_date(values.get('tanggal_daftar'))
     st.session_state.prediction={'score':score,'label':label,'date_outside':bool(dt and not date(2023,1,1)<=dt<=date(2024,11,30)),
         'missing':sum(v is None for v in values.values()), 'input':dict(values)}
@@ -194,7 +193,7 @@ def display_option(value, name=None):
     if name=='pendidikan':return {'s1':'S1 (Sarjana)','s2':'S2 (Magister)','s3':'S3 (Doktor)','sma':'SMA / sederajat','sd':'SD'}.get(value,value.upper())
     if name=='jurusan' and value=='stem': return 'STEM — Sains, teknologi, teknik, matematika'
     if name=='ukuran_perusahaan':return ('Kurang dari 10' if value=='<10' else '10.000 atau lebih' if value=='10000+' else value.replace('-', '–'))+' karyawan'
-    if name in ['lama_pengalaman_thn','jeda_pindah_kerja_thn'] and value.isdigit():return value+' tahun'
+    if name in ['jeda_pindah_kerja_thn'] and value.isdigit():return value+' tahun'
     if value.upper() in {'S1','S2','S3','SD','SMA','STEM','LSM'} or value.startswith('k') and value[1:].isdigit(): return value.upper()
     if value=='<1':return 'Kurang dari 1 tahun'
     if value=='>20':return 'Lebih dari 20 tahun'
@@ -212,7 +211,7 @@ def field(name):
         lo,hi,step,fmt=RANGES[name]
         return st.number_input(label,min_value=lo,max_value=hi,step=step,format=fmt,value=None,key=key,placeholder='Isi angka jika diketahui')
     options=[None]+meta['options'][name]
-    if name in ['lama_pengalaman_thn','jeda_pindah_kerja_thn']:
+    if name in ['jeda_pindah_kerja_thn']:
         options=[None]+sorted(options[1:],key=lambda v:0 if v in ('<1','belum pernah') else float(v[1:])+1 if v.startswith('>') else int(v))
     return st.selectbox(label,options,format_func=lambda v:display_option(v,name),key=key)
 
@@ -232,11 +231,11 @@ def show_result(result):
     score, label = result['score'], result['label']; positive=bool(label)
     badge_class='badge-positive' if positive else 'badge-negative'
     result_text='Peserta diprediksi cenderung ingin pindah kerja' if positive else 'Peserta diprediksi cenderung tidak ingin pindah kerja'
-    note='Nilai lebih tinggi dari atau sama dengan batas keputusan model.' if positive else 'Nilai lebih rendah dari batas keputusan model.'
+    note='Nilai lebih tinggi dari batas keputusan model.' if positive else 'Nilai lebih rendah dari atau sama dengan batas keputusan model.'
     st.markdown(f'''<div class="result-box {'positive' if positive else ''}"><div class="panel-kicker">HASIL PREDIKSI PESERTA</div><span class="badge {badge_class}">{'CENDERUNG PINDAH' if positive else 'CENDERUNG BERTAHAN'}</span><div class="result-heading">{result_text}</div><div class="result-score">{score:.1%}</div><p class="panel-body">Skor kecenderungan pindah menurut model (0–100%)</p><div class="score-track"><div class="score-fill" style="width:{score*100:.4f}%"></div><div class="threshold-mark" style="left:{threshold*100:.4f}%"></div></div><p class="panel-body">Garis pembatas: {threshold:.2%}. {note}</p></div>''',unsafe_allow_html=True)
     st.caption('Skor adalah penilaian internal model, bukan peluang pasti seseorang akan pindah kerja. Hasil ini hanya prediksi, bukan keputusan nyata.')
     if result.get('missing',0):
-        st.info(f'{result["missing"]} dari 22 isian tidak diketahui. Model menangani data kosong secara otomatis. Lengkapi informasi jika memungkinkan; pola data kosong dapat memengaruhi prediksi.')
+        st.info(f'{result["missing"]} dari {meta["feature_count"]} isian tidak diketahui. Model menangani data kosong secara otomatis. Lengkapi informasi jika memungkinkan; pola data kosong dapat memengaruhi prediksi.')
     if result.get('date_outside'):
         st.warning('Tanggal di luar rentang dataset 2023–2024. Interpretasikan hasil dengan hati-hati.')
 
@@ -276,13 +275,13 @@ with tab_pred:
         if result:
             st.markdown('**Apa yang saya lakukan dengan hasil ini?**')
             st.write('Gunakan sebagai bahan pertimbangan untuk memahami kebutuhan peserta. Jangan menganggap prediksi sebagai bukti seseorang pasti akan pindah atau bertahan.')
-            with st.expander('Lihat 22 jawaban yang dipakai model'):
+            with st.expander(f'Lihat {meta["feature_count"]} jawaban yang dipakai model'):
                 for title,desc,items in STAGES:
                     st.markdown('**'+title+'**')
                     rows=[{'Pertanyaan':LABELS[k][0], 'Jawaban':('Tidak diketahui' if result['input'][k] is None else display_option(str(result['input'][k]),k) if k not in RANGES and k!='tanggal_daftar' else str(result['input'][k]))} for k in items]
                     st.dataframe(pd.DataFrame(rows),hide_index=True,use_container_width=True)
             with st.expander('Detail teknis hasil (untuk UAS)'):
-                st.write(f'Kelas: {result["label"]} · Random Forest · threshold OOF {threshold:.5f} · 22 fitur mentah.')
+                st.write(f'Kelas: {result["label"]} · Random Forest · threshold {threshold:.2f} · {meta["feature_count"]} fitur mentah.')
                 st.caption('Skor tidak terkalibrasi karena model dilatih menggunakan oversampling. Data kosong diimputasi oleh pipeline yang dipelajari dari data latih.')
         a,b=st.columns(2)
         a.button('Ubah jawaban',on_click=edit_form,use_container_width=True)
@@ -310,31 +309,39 @@ with tab_eval:
         text=alt.Chart(chart_data).mark_text(align='right',dx=-6,color='white',fontWeight='bold').encode(y=alt.Y('Metrik:N',sort=chart_data['Metrik'].tolist()),x='Skor:Q',text=alt.Text('Skor:Q',format='.1%'))
         st.altair_chart((bar+text).properties(height=260),use_container_width=True)
         st.caption('F1 dipakai untuk menyeimbangkan precision dan recall kelas minoritas.')
-    st.markdown('**Perbandingan 9 eksperimen dari notebook**')
+    st.markdown('**Perbandingan 9 eksperimen wajib + XGBoost**')
     compare_path=ROOT/'artifacts'/'comparison.csv'
     if compare_path.exists():
         table=pd.read_csv(compare_path)[['Model','Skenario','Accuracy','Precision','Recall','F1-score']]
         st.dataframe(table.style.format({c:'{:.2%}' for c in ['Accuracy','Precision','Recall','F1-score']}),hide_index=True,use_container_width=True)
-        st.caption('Direct memakai fitur mentah termasuk proxy berisiko leakage; tidak dijadikan pilihan deployment. Skenario tuning memakai data aman.')
+        st.caption('Direct memakai fitur mentah termasuk proxy berisiko leakage; tidak dijadikan pilihan deployment. Skenario tuning mengeluarkan fitur berisiko leakage.')
+    st.markdown('**Seleksi fitur terarah (validation)**')
+    selection=pd.read_csv(ROOT/'artifacts'/'seleksi_21_14_9.csv')
+    st.dataframe(selection[['Skenario','Jumlah fitur','Accuracy','Precision','Recall','F1','Lolos']].style.format({k:'{:.2%}' for k in ['Accuracy','Precision','Recall','F1']}),hide_index=True,use_container_width=True)
+    st.caption('Toleransi penurunan: accuracy dan F1 maksimal 0,5 poin persentase, recall maksimal 1 poin. Reduksi 14 dan 9 fitur tidak lolos. Ini bukan bukti bahwa 21 fitur adalah minimum global.')
+    st.markdown('**Ablation gaji dan lama pengalaman (validation)**')
+    ablation=pd.read_csv(ROOT/'artifacts'/'ablation_rf.csv')
+    st.dataframe(ablation[['Fitur','Accuracy','Precision','Recall','F1']].style.format({k:'{:.2%}' for k in ['Accuracy','Precision','Recall','F1']}),hide_index=True,use_container_width=True)
+    st.caption('Lama pengalaman dihapus karena redundansi tinggi terhadap estimasi gaji dan hasil F1 validation lebih baik.')
     importance_path=ROOT/'artifacts'/'importance.csv'
     if importance_path.exists():
         st.markdown('**Fitur penting menurut evaluasi internal**')
         imp=pd.read_csv(importance_path).head(8)
         st.altair_chart(alt.Chart(imp).mark_bar(color='#376a9a',cornerRadiusEnd=4).encode(y=alt.Y('fitur:N',sort='-x',title='Fitur'),x=alt.X('mean_delta_f1:Q',title='Penurunan F1 saat fitur diacak'),tooltip=['fitur',alt.Tooltip('mean_delta_f1:Q',format='.4f')]).properties(height=250),use_container_width=True)
-        st.caption('Permutation importance di validasi internal notebook. Asosiasi prediktif, bukan hubungan sebab-akibat.')
+        st.caption('Permutation importance pada validation set notebook. Asosiasi prediktif, bukan hubungan sebab-akibat.')
 
 with tab_method:
     st.subheader('Metodologi dan batasan')
     st.markdown('''
     1. **EDA:** 25.000 baris, audit missing value, anomali, kategori, duplikasi dan distribusi target.
-    2. **Deduplikasi:** 19.158 profil unik; train/test 80:20 dengan stratifikasi dan tanpa overlap profil.
-    3. **Preprocessing:** normalisasi teks, validasi rentang, imputasi, clipping jam pelatihan, encoding dan scaling.
-    4. **Balancing:** Random Oversampling 100% hanya pada training. Jumlah train per kelas menjadi 11.504.
-    5. **Tuning:** 5-fold stratified CV, 44 konfigurasi tiga model, pemilihan F1 kelas 1 dan threshold OOF.
+    2. **Deduplikasi:** 19.158 baris setelah deduplikasi; split stratified 80:10:10 (15.326 / 1.916 / 1.916), tanpa overlap fingerprint profil awal.
+    3. **Preprocessing:** normalisasi teks, validasi rentang, imputasi, clipping jam pelatihan, encoding dan scaling. ID, kode departemen dan dua proxy target dikeluarkan. Lama pengalaman serta fitur turunannya dihapus; estimasi gaji dipertahankan.
+    4. **Balancing:** Random Oversampling hanya pada training. Jumlah train per kelas setelah resampling: 11.504.
+    5. **Seleksi fitur:** skenario 21, 14 dan 9 fitur; hanya baseline 21 memenuhi toleransi penurunan metrik. Tuning memakai stratified 3-fold CV dengan tiga profil kompleksitas per model. Model wajib dipilih menurut F1 validation.
     6. **Deployment:** Pipeline yang sudah fit dimuat dari file joblib; input pengguna tidak melatih ulang model.
     ''')
-    st.info('Model akhir dipilih dari CV training: Random Forest, 100 pohon, max_depth 14, min_samples_leaf 5, max_features sqrt, threshold 0,52335.')
-    st.markdown('**Keterbatasan:** distribusi kelas tidak seimbang; skor model tidak terkalibrasi; pola missing pada ukuran perusahaan membawa sinyal prediktif; hasil belum diuji pada populasi baru. Model ini bukan alat keputusan otomatis terhadap individu.')
-    st.markdown('**Sumber:** Dataset UAS Prediksi Pindah Kerja dan notebook `UAS_Bengkel_Koding_Optimasi_Terkontrol`.')
+    st.info('Model akhir: Random Forest, 100 pohon, max_depth 14, min_samples_leaf 5, max_features sqrt, threshold standar 0,5. XGBoost merupakan pembanding tambahan.')
+    st.markdown('**Keterbatasan:** distribusi kelas tidak seimbang; skor model tidak terkalibrasi; pola missing pada ukuran perusahaan membawa sinyal prediktif; hasil belum diuji pada populasi baru; partisi pernah digunakan dalam eksperimen sebelumnya. Gender dan lokasi berpotensi menimbulkan bias. Model ini bukan alat keputusan otomatis terhadap individu.')
+    st.markdown('**Sumber:** Dataset UAS Prediksi Pindah Kerja dan notebook `UAS_Seleksi_Terarah_Colab`.')
 
 st.markdown('<div class="footer-note">CareerSignal · Bengkel Koding Data Science · Capstone Project 2026/2027</div>',unsafe_allow_html=True)

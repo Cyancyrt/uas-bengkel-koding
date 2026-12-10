@@ -5,14 +5,15 @@ import joblib
 import numpy as np
 import pandas as pd
 from model_pipeline import make_input
+from rf21_release import load_metadata, read_model_bytes, deserialize_verified, read_result, MODEL_FILENAME
 ROOT=Path(__file__).resolve().parent
-meta=json.loads((ROOT/'artifacts/metadata.json').read_text())
-model=joblib.load(ROOT/'artifacts/model.joblib')
+meta=load_metadata()
+model=deserialize_verified(read_model_bytes(ROOT))
 features=meta['features']
 def backend():
     assert meta['feature_count']==len(features)==21
     assert 'lama_pengalaman_thn' not in features and 'estimasi_gaji_bulanan_juta' in features
-    assert hashlib.sha256((ROOT/'artifacts/model.joblib').read_bytes()).hexdigest()==meta['model_sha256']
+    assert hashlib.sha256((ROOT/MODEL_FILENAME).read_bytes()).hexdigest()==meta['model_sha256']
     assert [meta[k] for k in ['train_rows','validation_rows','test_rows']]==[15326,1916,1916]
     assert tuple(meta['metrics'][k] for k in ['tn','fp','fn','tp'])==(1190,249,124,353)
     source=ast.parse((ROOT/'app.py').read_text())
@@ -26,7 +27,7 @@ def backend():
     profile={k:None for k in features}; profile['kode_kota']='k103'
     assert np.isfinite(model.predict_proba(make_input(profile,features))).all()
     profile['kode_kota']='kode_baru'; assert np.isfinite(model.predict_proba(make_input(profile,features))).all()
-    table=pd.read_csv(ROOT/'artifacts/comparison.csv'); assert len(table)==10
+    table=read_result('comparison.csv'); assert len(table)==10
     row=table[(table.Model=='Random Forest')&(table.Skenario=='Tuning')].iloc[0]
     assert np.isclose(row['F1-score'],meta['metrics']['f1'])
     print('PASS: backend, schema, two classes, missing, unknown category, metrics, syntax.')

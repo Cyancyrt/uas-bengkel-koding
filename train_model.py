@@ -17,7 +17,8 @@ def verify(csv):
     else:
         folds=list(StratifiedGroupKFold(n_splits=10,shuffle=True,random_state=42).split(X,y,groups))
         te=X.index[folds[0][1]];va=X.index[folds[1][1]];tr=X.index[~X.index.isin(te.union(va))]
-    exported=joblib.load(ROOT/'artifacts/model.joblib')
+    from rf21_release import read_model_bytes, deserialize_verified
+    exported=deserialize_verified(read_model_bytes(ROOT))
     pred=exported.predict(X.loc[te]); print('Confusion matrix exported:',confusion_matrix(y.loc[te],pred))
     fitted=build(rf(14,5),exp).fit(X.loc[tr],y.loc[tr]); new=fitted.predict(X.loc[te]);print('Confusion matrix reproduced:',confusion_matrix(y.loc[te],new))
     assert np.array_equal(pred,new),'Reproduksi berbeda. Jalankan notebook sumber untuk audit; jangan overwrite model.'

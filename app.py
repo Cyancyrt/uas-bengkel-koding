@@ -10,20 +10,38 @@ import streamlit as st
 from predict_service import load_release, prepare_frame, predict
 
 st.set_page_config(page_title='CareerSignal | UAS Bengkel Koding', page_icon=':material/analytics:', layout='wide', initial_sidebar_state='expanded')
-st.markdown('''<style>
-:root{--ink:#e4eaf4;--sub:#9fb3c9;--accent:#66b2df}
-.block-container{max-width:1190px;padding-top:1.5rem;padding-bottom:3rem}
-[data-testid="stSidebar"]{background:#111d2c}
-[data-testid="stMetric"]{border:1px solid rgba(135,170,200,.22);padding:14px;border-radius:12px;background:rgba(90,135,170,.07)}
-.hero{padding:27px 30px;border-radius:20px;background:linear-gradient(120deg,#16283f,#1e4057 70%,#294a63);border:1px solid #3e627d;margin:0 0 22px}
-.hero .eyebrow{color:#7dd3fc;font-weight:800;font-size:12px;letter-spacing:.13em}
-.hero h1{font-size:2.3rem;color:#f1f6fd;margin:7px 0 7px}
-.hero p{margin:0;color:#bed1e2}
-.mini{border:1px solid rgba(130,160,192,.2);border-radius:13px;padding:19px 20px;background:rgba(135,170,200,.04);margin-bottom:10px}
-.mini h3{font-size:1.05rem;margin:0 0 6px}.mini p{margin:0;color:#9cb0c6;font-size:.91rem}
-.smallnote{font-size:12px;color:#94a8be}
-[data-testid="stForm"]{border:1px solid rgba(135,170,200,.25);border-radius:14px}
-</style>''', unsafe_allow_html=True)
+st.markdown("""
+    <style>
+    /* Background sidebar */
+    [data-testid="stSidebar"] {
+        background-color: #101c2c !important;
+    }
+    
+    /* Semua teks di sidebar */
+    [data-testid="stSidebar"] * {
+        color: #f1f5f9 !important;
+    }
+    
+    /* Judul sidebar */
+    [data-testid="stSidebar"] h1,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3 {
+        color: #ffffff !important;
+    }
+    
+    /* Teks deskripsi */
+    [data-testid="stSidebar"] p,
+    [data-testid="stSidebar"] span,
+    [data-testid="stSidebar"] label {
+        color: #e2e8f0 !important;
+    }
+    
+    /* Garis pemisah */
+    [data-testid="stSidebar"] hr {
+        border-color: #475569 !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
 
 @st.cache_resource(show_spinner='Memuat model Decision Tree...')
 def artifacts():
@@ -206,38 +224,6 @@ with batch:
             st.error(f'CSV tidak berhasil diproses: {exc}')
 
 with audit:
-    st.markdown("""
-    <style>
-    /* Background sidebar */
-    [data-testid="stSidebar"] {
-        background-color: #101c2c !important;
-    }
-    
-    /* Semua teks di sidebar */
-    [data-testid="stSidebar"] * {
-        color: #f1f5f9 !important;
-    }
-    
-    /* Judul sidebar */
-    [data-testid="stSidebar"] h1,
-    [data-testid="stSidebar"] h2,
-    [data-testid="stSidebar"] h3 {
-        color: #ffffff !important;
-    }
-    
-    /* Teks deskripsi */
-    [data-testid="stSidebar"] p,
-    [data-testid="stSidebar"] span,
-    [data-testid="stSidebar"] label {
-        color: #e2e8f0 !important;
-    }
-    
-    /* Garis pemisah */
-    [data-testid="stSidebar"] hr {
-        border-color: #475569 !important;
-    }
-    </style>
-    """, unsafe_allow_html=True)
     st.subheader('Hasil pengujian akhir')
     t=schema['test']
     a,b,c,d=st.columns(4)

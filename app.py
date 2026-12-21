@@ -206,6 +206,38 @@ with batch:
             st.error(f'CSV tidak berhasil diproses: {exc}')
 
 with audit:
+    st.markdown("""
+    <style>
+    /* Background sidebar */
+    [data-testid="stSidebar"] {
+        background-color: #101c2c !important;
+    }
+    
+    /* Semua teks di sidebar */
+    [data-testid="stSidebar"] * {
+        color: #f1f5f9 !important;
+    }
+    
+    /* Judul sidebar */
+    [data-testid="stSidebar"] h1,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3 {
+        color: #ffffff !important;
+    }
+    
+    /* Teks deskripsi */
+    [data-testid="stSidebar"] p,
+    [data-testid="stSidebar"] span,
+    [data-testid="stSidebar"] label {
+        color: #e2e8f0 !important;
+    }
+    
+    /* Garis pemisah */
+    [data-testid="stSidebar"] hr {
+        border-color: #475569 !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
     st.subheader('Hasil pengujian akhir')
     t=schema['test']
     a,b,c,d=st.columns(4)

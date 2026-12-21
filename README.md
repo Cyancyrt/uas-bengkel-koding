@@ -1,21 +1,22 @@
-# CareerSignal — Streamlit UAS Bengkel Koding
+# CareerSignal — Streamlit sesuai notebook UAS Siap Presentasi Dosen
 
-Aplikasi Streamlit yang menggunakan **model Decision Tree asli dari konfigurasi final notebook `baru (1).ipynb`**, dilatih ulang pada dataset `UAS_DS_BENGKOD.csv` (tanpa menjalankan ulang proses pencarian acak).
+Aplikasi dari proyek `uas-bengkel-koding-main`, **dirombak** agar konsisten dengan model final di `UAS_Bengkel_Koding_Siap_Presentasi_Dosen.ipynb`.
 
-## Ringkasan model
+## Perubahan utama dari proyek asli
 
-- 21 fitur masukan asli.
-- Hybrid resampling Random Undersampling cap 8.000, dilanjutkan SMOTENC hanya pada training.
-- `criterion=entropy`, `max_depth=8`, `min_samples_leaf=3`, `min_samples_split=2`.
-- Threshold kelas positif `0.734375`.
-- Testing: Accuracy **82,10%**, Precision **67,01%**, Recall **55,35%**, F1-score **60,62%**.
-- Keluaran skor belum dikalibrasi. Aplikasi untuk demonstrasi akademik, bukan keputusan SDM.
+- **Model diganti:** semua artefak RF21/Random Forest versi lama disingkirkan; hanya satu `model.joblib` final Decision Tree yang aktif.
+- **Input diperbarui:** 21 fitur persis seperti model final; tidak meminta ID peserta, lama pengalaman, status resign, akses lamaran LinkedIn, atau kode departemen.
+- **Preprocessing persis dari notebook:** pipeline terlatih memuat pembersihan, seleksi fitur, penanganan numerik/kategorikal, encoding, dan estimator. Saat prediksi **tidak ada balancing ulang**.
+- **Threshold 0,734375** diterapkan pada skor kelas positif, tidak otomatis 0,5.
+- **Tiga fungsi utama:** form individu, CSV maksimal 1.000 baris dengan template, dan halaman evaluasi serta alur UAS; ditambah ringkasan awal.
+- Metrik *testing* sesuai notebook: accuracy 82,10%, precision 67,01%, recall 55,35%, F1 60,62%; confusion matrix TN=1.309, FP=130, FN=213, TP=264.
+- Notebook presentasi disertakan agar kode, hasil eksperimen, dan narasi dapat ditinjau dosen.
 
-## Menjalankan di komputer
+## Instalasi dan menjalankan
 
-Disarankan Python **3.11 atau 3.12**, lingkungan virtual baru.
+Gunakan Python 3.11 atau 3.12, dan install dependensi dari `requirements.txt` dalam virtual environment bersih.
 
-### Windows PowerShell
+**Windows PowerShell:**
 
 ```powershell
 py -3.11 -m venv .venv
@@ -24,7 +25,7 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-### Mac / Linux
+**Linux/macOS:**
 
 ```bash
 python3 -m venv .venv
@@ -33,26 +34,33 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-Buka URL lokal yang ditunjukkan terminal (biasanya `http://localhost:8501`).
+Terminal akan menampilkan alamat lokal (biasanya `http://localhost:8501`).
 
-## Deployment Streamlit Community Cloud
+## Deployment di Streamlit Community Cloud
 
-1. Buat repository **private atau public** di GitHub, sesuai kemampuan akses akun Streamlit Cloud Anda. Unggah **semua file dalam folder ini** ke root repo, termasuk `model.joblib`, `schema.json`, dan `uas_model_utils.py`. Tidak perlu mengunggah CSV dataset mentah.
-2. Masuk ke https://share.streamlit.io/, pilih **Create app**, lalu pilih repo, branch, dan file utama `app.py`.
-3. Tetapkan versi Python yang kompatibel dengan requirements (disarankan **3.11 atau 3.12**) jika pilihan Python tersedia.
-4. Deploy. Uji satu baris dari form, unggah template CSV, dan cek tabel evaluasi. Jangan klaim deploy sukses sebelum link publik dibuka dan diuji.
+1. Upload file proyek **di root** repo GitHub (termasuk `model.joblib`, `schema.json`, `uas_model_utils.py`, `predict_service.py`, `.streamlit/config.toml`, `requirements.txt`, dan `app.py`).
+2. Buka https://share.streamlit.io/, pilih repository dan file utama **`app.py`**.
+3. Pilih lingkungan Python yang sesuai dengan dependensi (disarankan Python 3.11/3.12 jika tersedia).
+4. Uji form, prediksi CSV, dan angka evaluasi setelah aplikasi online; jangan menganggap deploy berhasil sebelum pengujian.
 
-**Catatan versi:** Joblib memerlukan lingkungan scikit-learn/imbalanced-learn yang kompatibel. Paket ini dibuat dan diuji dengan versi pada `requirements.txt`. Jika hosting tidak mendukung kombinasi dependensi, gunakan image/venv Python 3.11/3.12 atau latih ulang dan ekspor ulang dalam lingkungan target.
+**File dataset mentah tidak perlu diunggah untuk inference.** Notebook lengkap yang disertakan untuk dokumentasi memiliki ukuran lebih besar; boleh disimpan pada repo terpisah agar deploy lebih ringan.
 
-## Isi folder
+## Menjalankan pemeriksaan backend
 
-- `app.py`: antarmuka, input satu data dan CSV massal, serta penjelasan metrik.
-- `model.joblib`: pipeline terlatih mencakup cleaning, seleksi, preprocess, sampler train-only, encoding, classifier, dan threshold.
-- `schema.json`: 21 field, tipe kolom, opsi kategori, metrik testing, dan metadata.
-- `uas_model_utils.py`: kelas/fungsi custom asli dari notebook sehingga joblib bisa dibuka.
-- `requirements.txt`: dependensi yang digunakan untuk ekspor.
-- `.streamlit/config.toml`: tema dan konfigurasi aplikasi.
+```bash
+python test_inference.py
+```
 
-## Validasi
+Jika Streamlit terinstal, dapat pula diuji antarmukanya dengan:
 
-Model setelah reload menghasilkan hasil testing yang sama dengan output notebook: TN=1309, FP=130, FN=213, TP=264. Pelatihan ulang menggunakan pembagian data dan parameter final yang identik; tidak dilakukan pencarian parameter ulang.
+```bash
+python test_ui.py
+```
+
+## Keterbatasan
+
+- Model terlatih untuk demonstrasi UAS, bukan dasar seleksi, pengawasan, atau keputusan ketenagakerjaan.
+- Skor model belum dikalibrasi sebagai probabilitas yang akurat.
+- Resampling hanya digunakan ketika fitting, bukan pada input pengguna.
+- Model joblib perlu versi scikit-learn dan imbalanced-learn yang sesuai dengan `requirements.txt`.
+- Tidak ada klaim bahwa layanan Streamlit Cloud sudah dideploy atau diuji secara publik.

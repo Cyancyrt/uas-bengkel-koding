@@ -1,169 +1,242 @@
-"""CareerSignal | Streamlit inference app for UAS Bengkel Koding."""
-from pathlib import Path
-import io
+"""CareerSignal — UAS Bengkel Koding, aligned with Siap Presentasi Dosen."""
 import json
-import joblib
+import re
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import streamlit as st
 
-ROOT = Path(__file__).resolve().parent
-st.set_page_config(page_title="CareerSignal | Prediksi Pindah Kerja", page_icon="📊", layout="wide", initial_sidebar_state="expanded")
-st.markdown("""<style>
-.block-container{max-width:1180px;padding-top:2rem}
-[data-testid="stSidebar"]{background-color:rgba(125,125,125,.04)}
-.hero {padding:1.5rem 1.8rem;border:1px solid rgba(125,125,125,.25);border-radius:16px;margin-bottom:1.2rem}
-.eyebrow{font-size:.76rem;letter-spacing:.14em;font-weight:700;color:#6d94ad;text-transform:uppercase}
-.hero h1{margin:.25rem 0;font-size:2.15rem}
-.hero p{margin:0;color:#8893a0}
-.stButton button[kind="primary"]{font-weight:700}
-</style>""",unsafe_allow_html=True)
+from predict_service import load_release, prepare_frame, predict
 
-@st.cache_resource(show_spinner="Memuat model...")
-def load_artifacts():
-    model = joblib.load(ROOT / "model.joblib")
-    schema = json.loads((ROOT / "schema.json").read_text(encoding="utf-8"))
-    return model,schema
+st.set_page_config(page_title='CareerSignal | UAS Bengkel Koding', page_icon=':material/analytics:', layout='wide', initial_sidebar_state='expanded')
+st.markdown('''<style>
+:root{--ink:#e4eaf4;--sub:#9fb3c9;--accent:#66b2df}
+.block-container{max-width:1190px;padding-top:1.5rem;padding-bottom:3rem}
+[data-testid="stSidebar"]{background:#111d2c}
+[data-testid="stMetric"]{border:1px solid rgba(135,170,200,.22);padding:14px;border-radius:12px;background:rgba(90,135,170,.07)}
+.hero{padding:27px 30px;border-radius:20px;background:linear-gradient(120deg,#16283f,#1e4057 70%,#294a63);border:1px solid #3e627d;margin:0 0 22px}
+.hero .eyebrow{color:#7dd3fc;font-weight:800;font-size:12px;letter-spacing:.13em}
+.hero h1{font-size:2.3rem;color:#f1f6fd;margin:7px 0 7px}
+.hero p{margin:0;color:#bed1e2}
+.mini{border:1px solid rgba(130,160,192,.2);border-radius:13px;padding:19px 20px;background:rgba(135,170,200,.04);margin-bottom:10px}
+.mini h3{font-size:1.05rem;margin:0 0 6px}.mini p{margin:0;color:#9cb0c6;font-size:.91rem}
+.smallnote{font-size:12px;color:#94a8be}
+[data-testid="stForm"]{border:1px solid rgba(135,170,200,.25);border-radius:14px}
+</style>''', unsafe_allow_html=True)
+
+@st.cache_resource(show_spinner='Memuat model Decision Tree...')
+def artifacts():
+    return load_release()
 
 try:
-    model, schema = load_artifacts()
-except Exception as exc:
-    st.error("Model tidak dapat dimuat. Pastikan model.joblib, schema.json, dan uas_model_utils.py tersedia pada folder yang sama.")
-    st.exception(exc)
+    model, schema = artifacts()
+except Exception as e:
+    st.error('Model tidak dapat dimuat. Periksa model.joblib, schema.json, uas_model_utils.py, dan versi dependensi.')
+    st.exception(e)
     st.stop()
 
-FIELDS=schema["fields"]
-NUMERIC=set(schema["numeric"])
-RAW=schema["raw_columns"]
-LABEL={
-    "kode_kota":"Kode kota", "indeks_pembangunan_kota":"Indeks pembangunan kota",
-    "jenis_kelamin":"Jenis kelamin", "pengalaman_relevan":"Pengalaman relevan",
-    "status_kuliah":"Status kuliah", "pendidikan":"Pendidikan terakhir",
-    "jurusan":"Jurusan", "ukuran_perusahaan":"Ukuran perusahaan",
-    "tipe_perusahaan":"Tipe perusahaan", "jeda_pindah_kerja_thn":"Jeda pindah kerja (tahun)",
-    "jam_pelatihan":"Jumlah jam pelatihan", "tanggal_daftar":"Tanggal pendaftaran (MM/DD/YYYY)",
-    "sumber_info":"Sumber informasi", "skor_tes_awal":"Skor tes awal (0–100)",
-    "jumlah_modul_selesai":"Jumlah modul selesai", "skor_kepuasan_kerja":"Skor kepuasan kerja (0–100)",
-    "persentase_kenaikan_gaji":"Persentase kenaikan gaji", "jarak_rumah_ke_kantor_km":"Jarak ke kantor (km)",
-    "kegiatan_ekstrakurikuler":"Kegiatan ekstrakurikuler", "estimasi_gaji_bulanan_juta":"Estimasi gaji bulanan (juta rupiah)",
-    "sertifikasi_it":"Sertifikasi IT"
+FIELDS = schema['fields']
+NUMERIC = set(schema['numeric'])
+THRESHOLD = float(schema['threshold'])
+LABELS = {
+ 'kode_kota':'Kode kota', 'indeks_pembangunan_kota':'Indeks pembangunan kota (0–1)',
+ 'jenis_kelamin':'Jenis kelamin', 'pengalaman_relevan':'Pengalaman relevan',
+ 'status_kuliah':'Status pendidikan', 'pendidikan':'Pendidikan terakhir', 'jurusan':'Bidang studi',
+ 'ukuran_perusahaan':'Ukuran perusahaan', 'tipe_perusahaan':'Jenis perusahaan',
+ 'jeda_pindah_kerja_thn':'Jeda pindah kerja (tahun)', 'jam_pelatihan':'Durasi pelatihan (jam)',
+ 'tanggal_daftar':'Tanggal pendaftaran (MM/DD/YYYY)', 'sumber_info':'Sumber informasi',
+ 'skor_tes_awal':'Skor tes awal (0–100)', 'jumlah_modul_selesai':'Jumlah modul selesai',
+ 'skor_kepuasan_kerja':'Skor kepuasan kerja (0–100)',
+ 'persentase_kenaikan_gaji':'Kenaikan gaji (%)', 'jarak_rumah_ke_kantor_km':'Jarak rumah–kantor (km)',
+ 'kegiatan_ekstrakurikuler':'Kegiatan ekstrakurikuler',
+ 'estimasi_gaji_bulanan_juta':'Estimasi gaji bulanan (juta rupiah)',
+ 'sertifikasi_it':'Sertifikasi IT'
 }
-G1={"kode_kota","indeks_pembangunan_kota","jenis_kelamin","status_kuliah","pendidikan","jurusan","tanggal_daftar"}
-G2={"pengalaman_relevan","ukuran_perusahaan","tipe_perusahaan","jeda_pindah_kerja_thn","skor_kepuasan_kerja","persentase_kenaikan_gaji","jarak_rumah_ke_kantor_km","estimasi_gaji_bulanan_juta"}
-G3=set(LABEL)-G1-G2
+GROUPS = [
+ ('Profil dan pendidikan', {'kode_kota','indeks_pembangunan_kota','jenis_kelamin','status_kuliah','pendidikan','jurusan','tanggal_daftar'}),
+ ('Pekerjaan dan kondisi karier', {'pengalaman_relevan','ukuran_perusahaan','tipe_perusahaan','jeda_pindah_kerja_thn','skor_kepuasan_kerja','persentase_kenaikan_gaji','jarak_rumah_ke_kantor_km','estimasi_gaji_bulanan_juta'}),
+ ('Pelatihan dan pengembangan', {'jam_pelatihan','sumber_info','skor_tes_awal','jumlah_modul_selesai','kegiatan_ekstrakurikuler','sertifikasi_it'})
+]
 
-def parse_number(raw, name):
-    raw=raw.strip().replace(",",".")
-    if not raw:return np.nan
-    try:value=float(raw)
-    except ValueError:raise ValueError(f"{LABEL[name]} harus berupa angka.")
-    if not np.isfinite(value):raise ValueError(f"{LABEL[name]} harus berupa angka yang valid.")
-    if name in {"jam_pelatihan","jumlah_modul_selesai","jarak_rumah_ke_kantor_km","estimasi_gaji_bulanan_juta"} and value<0:
-        raise ValueError(f"{LABEL[name]} tidak boleh negatif.")
-    if name in {"indeks_pembangunan_kota"} and not 0<=value<=1:
-        raise ValueError(f"{LABEL[name]} harus antara 0 sampai 1.")
-    if name in {"skor_tes_awal","skor_kepuasan_kerja"} and not 0<=value<=100:
-        raise ValueError(f"{LABEL[name]} harus antara 0 sampai 100.")
-    return value
 
-def to_frame(records):
-    data=pd.DataFrame(records).reindex(columns=RAW)
-    for col in NUMERIC:data[col]=pd.to_numeric(data[col],errors="coerce")
-    return data
+def options_for(field):
+    # The training data contains whitespace variants. The preprocessing normalizes
+    # these, so show unique, trimmed values to avoid duplicate dropdown entries.
+    raw = field.get('options', [])
+    clean = sorted({str(x).strip() for x in raw if x is not None and str(x).strip()}, key=str.casefold)
+    return clean
 
-def run_predictions(data):
-    predictions=model.predict(data)
-    probabilities=model.predict_proba(data)[:,list(model.classes_).index(1)]
-    return predictions, probabilities
 
-st.markdown('<div class="hero"><div class="eyebrow">UAS Bengkel Koding · Data Science</div><h1>Prediksi Keinginan Pindah Kerja</h1><p>Decision Tree • 21 fitur • Hybrid balancing RUS + SMOTENC • Threshold khusus</p></div>',unsafe_allow_html=True)
-st.caption("Aplikasi demonstrasi akademik. Bukan alat untuk menilai, menyeleksi, atau mengambil keputusan tentang pekerja secara otomatis.")
+def numeric_value(val, name):
+    if not str(val).strip():
+        return np.nan
+    try:
+        num = float(str(val).strip().replace(',', '.'))
+    except ValueError:
+        raise ValueError(f'{LABELS[name]} harus berisi angka.')
+    if not np.isfinite(num):
+        raise ValueError(f'{LABELS[name]} harus berupa angka yang valid.')
+    if name in {'indeks_pembangunan_kota'} and not 0 <= num <= 1:
+        raise ValueError('Indeks pembangunan kota harus 0–1.')
+    if name in {'skor_tes_awal','skor_kepuasan_kerja'} and not 0 <= num <= 100:
+        raise ValueError(f'{LABELS[name]} harus 0–100.')
+    if name in {'jam_pelatihan','jumlah_modul_selesai','jarak_rumah_ke_kantor_km','estimasi_gaji_bulanan_juta'} and num < 0:
+        raise ValueError(f'{LABELS[name]} tidak boleh negatif.')
+    return num
+
+
+def result_card(label, score):
+    if int(label) == 1:
+        st.warning('**Prediksi: Ingin pindah kerja**')
+    else:
+        st.success('**Prediksi: Tidak ingin pindah kerja**')
+    a,b,c=st.columns(3)
+    a.metric('Skor model untuk kelas ingin pindah',f'{score*100:.2f}%')
+    b.metric('Ambang keputusan',f'{THRESHOLD*100:.2f}%')
+    c.metric('Selisih skor–ambang',f'{(score-THRESHOLD)*100:+.2f} poin')
+    st.progress(float(np.clip(score,0,1)))
+    st.caption('Skor di atas belum dikalibrasi sebagai probabilitas yang akurat. Hasil ini merupakan simulasi akademik, bukan dasar keputusan SDM.')
+
+
+st.markdown('''<div class="hero"><div class="eyebrow">UAS BENGKEL KODING / DATA SCIENCE</div>
+<h1>CareerSignal</h1><p>Prediksi keinginan pindah kerja — Decision Tree · 21 fitur · Hybrid RUS + SMOTENC</p></div>''', unsafe_allow_html=True)
 
 with st.sidebar:
-    st.header("Informasi Model")
-    st.write("**Algoritma:**", schema["model"])
-    st.write("**Jumlah fitur:**", len(FIELDS))
-    st.write("**Balancing:** RUS +",schema["sampler"].upper())
-    st.write("**Batas mayoritas:**",f'{schema["majority_cap"]:,}'.replace(",","."))
-    st.write("**Threshold:**",schema["threshold"])
+    st.markdown('### CareerSignal')
+    st.caption('Versi selaras dengan notebook **UAS Bengkel Koding — Siap Presentasi Dosen**')
     st.divider()
-    st.caption("Model dijalankan dari file joblib yang dilatih ulang dengan konfigurasi final pada notebook `baru (1).ipynb`. Skor model bukan probabilitas yang sudah dikalibrasi.")
-    st.caption("Semua pemrosesan data dijalankan oleh pipeline asli, tanpa menyeimbangkan ulang data pada saat prediksi.")
+    st.markdown('**MODEL AKTIF**')
+    st.write('Decision Tree')
+    st.write('21 fitur input')
+    st.write('RUS 8.000 + SMOTENC')
+    st.write(f'Threshold: {THRESHOLD:.6f}')
+    st.divider()
+    st.caption('Data identitas, status resign, dan akses lamaran tidak diminta. Model hanya ditujukan untuk demonstrasi UAS.')
 
-tab1,tab2,tab3=st.tabs(["Prediksi Satu Data","Prediksi Banyak Data (CSV)","Evaluasi dan Metodologi"])
-with tab1:
-    st.subheader("Masukkan data profil")
-    st.write("Isi informasi yang diketahui. Bagian kosong akan ditangani oleh preprocessing model, kecuali tanggal yang harus memakai format `MM/DD/YYYY` jika diisi.")
+home,single,batch,audit=st.tabs(['Ringkasan','Prediksi Individu','Prediksi CSV','Evaluasi & Alur UAS'])
+
+with home:
+    st.subheader('Gambaran aplikasi')
+    a,b,c,d=st.columns(4)
+    a.metric('Akurasi testing',f"{schema['test']['accuracy']*100:.2f}%")
+    b.metric('Precision testing',f"{schema['test']['precision']*100:.2f}%")
+    c.metric('Recall testing',f"{schema['test']['recall']*100:.2f}%")
+    d.metric('F1 testing',f"{schema['test']['f1']*100:.2f}%")
+    st.markdown('#### Cara kerja model')
+    columns=st.columns(3)
+    for col,title,desc in zip(columns,
+        ['1. Masukkan 21 fitur','2. Pipeline memproses','3. Lihat hasil'],
+        ['Isi formulir atau unggah CSV. Data yang tidak diketahui boleh dikosongkan.',
+         'Pembersihan, encoding dan model terlatih diterapkan konsisten. Resampling hanya dilakukan ketika training.',
+         'Skor kelas positif dibandingkan dengan threshold 0,734375.']):
+        with col:st.markdown(f'<div class="mini"><h3>{title}</h3><p>{desc}</p></div>',unsafe_allow_html=True)
+    st.info('Hasil bukan penilaian personal atau rekomendasi tindakan terhadap karyawan. Precision 67,01% dan recall 55,35% berarti model masih melakukan kesalahan.')
+    st.markdown('**Bacaan penelitian:** `UAS_Bengkel_Koding_Siap_Presentasi_Dosen.ipynb` disertakan di paket proyek.')
+
+with single:
+    st.subheader('Formulir prediksi')
+    st.write('Isi sebanyak mungkin informasi yang diketahui. Kolom kosong akan melalui mekanisme imputasi sesuai pipeline.')
+    submitted=False
     values={}
-    with st.form("profile",clear_on_submit=False):
-        for title,group in [("1. Profil dan pendidikan",G1),("2. Kondisi pekerjaan",G2),("3. Pelatihan dan pengembangan",G3)]:
-            st.markdown("#### "+title)
-            columns=st.columns(2)
-            subset=[f for f in FIELDS if f["name"] in group]
-            for j,f in enumerate(subset):
-                name=f["name"]
-                with columns[j%2]:
-                    if f["kind"]=="number":
-                        values[name]=st.text_input(LABEL[name],placeholder="Kosongkan jika tidak diketahui",key="field_"+name)
-                    else:
-                        options=["Tidak diketahui"]+f["options"]
-                        values[name]=st.selectbox(LABEL[name],options,key="field_"+name)
-        submitted=st.form_submit_button("Prediksi keinginan pindah kerja",type="primary",use_container_width=True)
+    with st.form('prediksi_individu'):
+        for i,(group_title,names) in enumerate(GROUPS):
+            with st.expander(f'{i+1}. {group_title}',expanded=i==0):
+                cols=st.columns(2)
+                fields=[f for f in FIELDS if f['name'] in names]
+                for j,f in enumerate(fields):
+                    name=f['name']
+                    with cols[j%2]:
+                        if name in NUMERIC:
+                            values[name]=st.text_input(LABELS.get(name,name),placeholder='Kosongkan jika tidak diketahui',key='input_'+name)
+                        elif name=='tanggal_daftar':
+                            values[name]=st.text_input(LABELS[name],placeholder='Contoh: 12/21/2026',key='input_'+name)
+                        else:
+                            values[name]=st.selectbox(LABELS.get(name,name),['Tidak diketahui']+options_for(f),key='input_'+name)
+        submitted=st.form_submit_button('Jalankan prediksi',type='primary',use_container_width=True)
     if submitted:
         try:
             cleaned={}
             for f in FIELDS:
-                name=f["name"]
-                cleaned[name]=(parse_number(values[name],name) if f["kind"]=="number" else (np.nan if values[name]=="Tidak diketahui" else values[name]))
-            x=to_frame([cleaned])
-            p,s=run_predictions(x)
-            if int(p[0])==1:st.warning("**Hasil prediksi: Ingin pindah kerja**")
-            else:st.success("**Hasil prediksi: Tidak ingin pindah kerja**")
-            a,b=st.columns(2)
-            a.metric("Skor kelas 'ingin pindah'",f"{s[0]*100:.1f}%")
-            b.metric("Ambang keputusan",f"{schema['threshold']*100:.1f}%")
-            st.progress(float(np.clip(s[0],0,1)))
-            st.info("Skor di atas merupakan keluaran model, bukan tingkat kepastian aktual. Model hanya mengenali pola dari data latihan.")
-        except (ValueError,TypeError,KeyError) as exc:st.error(str(exc))
+                name=f['name']
+                raw=values[name]
+                if name in NUMERIC:
+                    cleaned[name]=numeric_value(raw,name)
+                elif name=='tanggal_daftar':
+                    if raw.strip() and not re.fullmatch(r'\d{1,2}/\d{1,2}/\d{4}',raw.strip()):
+                        raise ValueError('Tanggal pendaftaran harus berbentuk MM/DD/YYYY, misalnya 12/21/2026.')
+                    cleaned[name]=raw.strip() or np.nan
+                else:
+                    cleaned[name]=np.nan if raw=='Tidak diketahui' else raw
+            frame=prepare_frame(pd.DataFrame([cleaned]),schema,strict=True)
+            labels,scores=predict(model,schema,frame)
+            result_card(labels[0],scores[0])
+            with st.expander('Data yang masuk ke model'):
+                st.dataframe(pd.DataFrame([cleaned]),hide_index=True,use_container_width=True)
+        except (ValueError,TypeError,KeyError) as exc:
+            st.error(f'Periksa data masukan: {exc}')
 
-with tab2:
-    st.subheader("Prediksi sekaligus dari file CSV")
-    st.write("Unduh template, isi kolom sesuai data, lalu unggah. Kolom yang tidak diketahui boleh dibiarkan kosong; jangan menambahkan kolom target.")
-    template=pd.DataFrame(columns=[f["name"] for f in FIELDS])
-    st.download_button("Unduh template CSV",template.to_csv(index=False).encode("utf-8-sig"),file_name="template_prediksi_uas.csv",mime="text/csv")
-    upload=st.file_uploader("Unggah CSV",type=["csv"])
-    if upload is not None:
+with batch:
+    st.subheader('Prediksi banyak data sekaligus')
+    st.write('Unduh template yang cocok dengan 21 fitur, isi data, lalu unggah berkas CSV maksimal 1.000 baris.')
+    sample=pd.DataFrame(columns=[f['name'] for f in FIELDS])
+    st.download_button('Unduh template CSV',sample.to_csv(index=False).encode('utf-8-sig'),file_name='template_21_fitur_UAS.csv',mime='text/csv')
+    file=st.file_uploader('Unggah berkas CSV',type=['csv'])
+    if file:
         try:
-            incoming=pd.read_csv(upload,dtype={f["name"]:"string" for f in FIELDS if f["kind"]=="category"},low_memory=False)
-            if len(incoming)==0:raise ValueError("File tidak memiliki baris data.")
-            if len(incoming)>1000:raise ValueError("Maksimum 1.000 baris per unggahan untuk menjaga respons aplikasi.")
-            missing=[f["name"] for f in FIELDS if f["name"] not in incoming.columns]
-            if missing:raise ValueError("Kolom yang hilang: "+", ".join(missing))
-            data=to_frame(incoming)
-            p,s=run_predictions(data)
-            result=incoming.copy()
-            result["prediksi_ingin_pindah_kerja"]=p
-            result["label_prediksi"]=["Ingin pindah kerja" if k==1 else "Tidak ingin pindah kerja" for k in p]
-            result["skor_kelas_1_belum_terkalibrasi"]=np.round(s,4)
-            st.success(f"Prediksi selesai untuk {len(result)} baris.")
-            st.dataframe(result,hide_index=True,use_container_width=True)
-            st.download_button("Download hasil prediksi CSV",result.to_csv(index=False).encode("utf-8-sig"),file_name="hasil_prediksi_uas.csv",mime="text/csv")
-        except Exception as exc:st.error(f"Gagal memproses CSV: {exc}")
+            raw=pd.read_csv(file,dtype='string',keep_default_na=True)
+            if raw.empty:raise ValueError('CSV tidak berisi baris data.')
+            if len(raw)>1000:raise ValueError('Batas maksimum 1.000 baris per berkas.')
+            needed=[f['name'] for f in FIELDS]
+            missing=[n for n in needed if n not in raw.columns]
+            if missing:raise ValueError('Kolom yang belum ada: '+', '.join(missing))
+            x=prepare_frame(raw,schema,strict=True)
+            labels,scores=predict(model,schema,x)
+            output=raw.copy()
+            output['prediksi_ingin_pindah_kerja']=labels
+            output['hasil_prediksi']=np.where(labels==1,'Ingin pindah kerja','Tidak ingin pindah kerja')
+            output['skor_kelas_positif_belum_terkalibrasi']=np.round(scores,6)
+            a,b,c=st.columns(3)
+            a.metric('Jumlah baris',len(output))
+            b.metric('Prediksi ingin pindah',int((labels==1).sum()))
+            c.metric('Prediksi tidak ingin pindah',int((labels==0).sum()))
+            st.dataframe(output,use_container_width=True,hide_index=True)
+            st.download_button('Unduh hasil prediksi CSV',output.to_csv(index=False).encode('utf-8-sig'),file_name='hasil_prediksi_UAS.csv',mime='text/csv')
+        except Exception as exc:
+            st.error(f'CSV tidak berhasil diproses: {exc}')
 
-with tab3:
-    st.subheader("Evaluasi data testing")
+with audit:
+    st.subheader('Hasil pengujian akhir')
+    t=schema['test']
     a,b,c,d=st.columns(4)
-    for col,key in zip((a,b,c,d),("accuracy","precision","recall","f1")):
-        col.metric(key.capitalize(),f"{schema['test'][key]*100:.2f}%")
-    cm=schema["test"]["confusion_matrix"]
-    st.markdown("**Confusion matrix**")
-    st.dataframe(pd.DataFrame(cm,index=["Aktual: tidak pindah","Aktual: ingin pindah"],columns=["Prediksi: tidak pindah","Prediksi: ingin pindah"]),use_container_width=True)
-    st.markdown("**Bagaimana model dibuat?**")
-    st.write("1. Dataset dibersihkan dari profil berulang lalu dibagi 80:10:10.")
-    st.write("2. Seleksi fitur menyisakan 21 fitur asli.")
-    st.write("3. RandomizedSearchCV dengan Stratified 5-Fold menguji kombinasi hyperparameter dan balancing.")
-    st.write("4. Kelas mayoritas dikurangi sampai 8.000 lalu kelas minoritas ditambah menggunakan SMOTENC, hanya pada data training.")
-    st.write("5. Threshold 0,734375 dipilih dari prediksi training OOF untuk memprioritaskan precision dengan batas recall dan F1.")
-    st.write("6. Hasil akhir dievaluasi pada testing yang tidak digunakan untuk memilih model.")
-    st.warning("Precision 67,01% berarti sekitar sepertiga prediksi 'ingin pindah' masih keliru pada data testing. Recall 55,35% berarti masih banyak kasus positif yang terlewat. Jangan digunakan untuk keputusan ketenagakerjaan nyata.")
-    st.caption("Sumber: notebook `baru (1).ipynb`; hasil model dilatih ulang dan cocok dengan output testing notebook.")
+    for col,key in zip((a,b,c,d),('accuracy','precision','recall','f1')):
+        col.metric(key.capitalize(),f'{t[key]*100:.2f}%')
+    st.markdown('#### Confusion matrix')
+    cm=pd.DataFrame(t['confusion_matrix'],index=['Aktual: tidak ingin pindah','Aktual: ingin pindah'],columns=['Prediksi: tidak ingin pindah','Prediksi: ingin pindah'])
+    st.dataframe(cm,use_container_width=True)
+    with st.expander('Penjelasan arti kesalahan model',expanded=True):
+        st.write('**130 false positive:** peserta diprediksi ingin pindah padahal tidak.')
+        st.write('**213 false negative:** peserta sebenarnya ingin pindah tetapi tidak terdeteksi.')
+        st.write('Karena itu, hasil ini belum cukup andal untuk keputusan terkait pekerja.')
+    st.markdown('#### Alur eksperimen notebook')
+    stages=[
+      ('1. EDA','Memeriksa data kosong, duplikasi, sebaran kelas, korelasi dan outlier.'),
+      ('2. Deduplikasi + split','25.000 baris menjadi 19.158 profil unik; split 80:10:10.'),
+      ('3. Direct modeling','Tiga algoritma wajib diuji dengan 26 fitur dan pemrosesan minimal.'),
+      ('4. Seleksi fitur','Fitur berisiko dan terlalu mirip disaring; 21 fitur digunakan pada model lanjut.'),
+      ('5. Preprocessing','Mengisi data kosong, menangani nilai ekstrem, mengubah kategori dan skala.'),
+      ('6. Tuning','RandomizedSearchCV dengan Stratified 5-Fold menguji hyperparameter serta strategi balancing.'),
+      ('7. Hybrid resampling','Undersampling mayoritas cap 8.000 dilanjut SMOTENC pada training saja.'),
+      ('8. Threshold','Ambang 0,734375 dipilih dengan prediksi OOF untuk prioritas precision.'),
+      ('9. Evaluasi testing','Menguji pada 1.916 data yang disisihkan dan tidak dipakai memilih model.'),
+    ]
+    for title,body in stages:
+        with st.expander(title):st.write(body)
+    st.markdown('#### Konfigurasi model final')
+    st.table(pd.DataFrame([
+        ('Algoritma','Decision Tree'),('Jumlah fitur','21'),('Criterion','entropy'),('Max depth','8'),
+        ('Min samples leaf','3'),('Min samples split','2'),('Undersampling cap','8.000'),
+        ('Oversampling','SMOTENC'),('Threshold','0,734375'),('Testing','1.916 baris')
+    ],columns=['Komponen','Nilai']))
+    st.warning('Audit: model final relatif stabil pada validation–testing, tetapi recall 55,35% masih menjadi keterbatasan. Model pembanding, terutama Random Forest tuning, menunjukkan indikasi overfitting.')
+    st.caption('Semua metrik pada halaman ini berasal dari evaluasi tersimpan, bukan dihitung dari input pengunjung.')

@@ -4,8 +4,6 @@ from time import perf_counter
 import json
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-import seaborn as sns
 import sklearn
 from scipy.stats import chi2_contingency
 from sklearn.base import BaseEstimator, TransformerMixin, ClassifierMixin, clone
@@ -25,7 +23,6 @@ from sklearn.metrics import (accuracy_score, precision_score, recall_score, f1_s
     make_scorer, roc_auc_score, average_precision_score, RocCurveDisplay, PrecisionRecallDisplay)
 from sklearn.inspection import permutation_importance
 from sklearn.utils.validation import check_is_fitted
-from IPython.display import display
 
 
 TARGET="ingin_pindah_kerja"

@@ -1,3 +1,6 @@
+# Catatan versi 13 input
+Delapan fitur tersembunyi dikirim sebagai missing ke pipeline asli. Model tidak dilatih ulang. Seluruh metrik historis berasal dari model 21 fitur dan tidak mengukur mode 13 input.
+
 # CareerSignal — Streamlit Siap Deploy untuk UAS Bengkel Koding
 
 Aplikasi demonstrasi akademik prediksi keinginan pindah kerja. Paket ini menggunakan **model Decision Tree final** berdasarkan notebook **`UAS_Bengkel_Koding_Siap_Presentasi_Dosen (1).ipynb`**, bukan model Random Forest dari eksperimen terdahulu.
@@ -7,7 +10,7 @@ Aplikasi demonstrasi akademik prediksi keinginan pindah kerja. Paket ini menggun
 - **Dropdown tidak duplikat.** `KULIAH PARUH WAKTU`, `Kuliah paruh waktu`, dan `kuliah paruh waktu` digabung menjadi satu pilihan. Field `status_kuliah` kini tepat **3 opsi**: Tidak kuliah, Kuliah paruh waktu, Kuliah penuh waktu.
 - Pilihan kosong/placeholder seperti `?`, `-`, dan `tidak diisi` tidak ditampilkan sebagai kategori nyata.
 - Perbaikan `Oct-49` (artefak format Excel) menjadi **10–49 orang** pada pilihan ukuran perusahaan.
-- Formulir 21 fitur dikelompokkan secara logis; kode kota dapat dicari melalui dropdown.
+- Formulir 13 fitur dikelompokkan secara logis; kode kota dapat dicari melalui dropdown.
 - Input angka memiliki batas sesuai aturan pembersihan notebook, tanggal menggunakan kalender, contoh input untuk demonstrasi tersedia.
 - **Tema terang konsisten** juga pada sidebar; tidak memakai CSS global yang membuat tulisan tidak terbaca.
 - Prediksi individu, prediksi CSV, unduh contoh dan hasil, confusion matrix, ringkasan penelitian, dan feature importance.
@@ -19,7 +22,7 @@ Aplikasi demonstrasi akademik prediksi keinginan pindah kerja. Paket ini menggun
 | Parameter | Nilai |
 |---|---|
 | Model final | Decision Tree |
-| Input aplikasi | 21 fitur asli |
+| Input aplikasi | 13 input (model asli 21 fitur) |
 | Struktur raw yang diharapkan pipeline | 26 kolom (5 kolom yang dikeluarkan dibuat kosong) |
 | Balancing training | Random undersampling cap 8.000 + SMOTENC |
 | max_depth | 8 |
@@ -105,7 +108,7 @@ Jika deployment gagal, lihat **Manage app → Logs**. Pastikan GitHub memuat sel
 - **Tulisan sidebar gelap pada latar gelap:** jangan salin CSS lama; tema sidebar sudah ditentukan secara eksplisit di `.streamlit/config.toml`.
 - **`ModuleNotFoundError: uas_model_utils`:** file `uas_model_utils.py` harus berada di samping `model.joblib` dan `app.py`.
 - **`InconsistentVersionWarning` dari scikit-learn:** sesuaikan Python 3.13 dan paket sesuai `requirements.txt`; jangan mengubah versi model tanpa evaluasi ulang.
-- **Kesalahan kolom CSV:** unduh template CSV dari aplikasi dan lengkapi 21 judul kolom. Nilai boleh dibiarkan kosong, tetapi judul kolom harus tetap ada.
+- **Kesalahan kolom CSV:** unduh template CSV dari aplikasi dan lengkapi 13 judul kolom. Nilai boleh dibiarkan kosong, tetapi judul kolom harus tetap ada.
 - **Kategori CSV tidak dikenal:** gunakan pilihan dari form atau `contoh_input.csv`. Kapitalisasi dan spasi akan dinormalisasi, tetapi kategori baru yang tidak pernah ada dalam pelatihan ditolak untuk mencegah input tak sengaja.
 - **Status tidak berubah setelah upload ulang GitHub:** buka halaman pengaturan aplikasi dan lakukan reboot agar model baru dimuat.
 
@@ -123,4 +126,4 @@ Jika deployment gagal, lihat **Manage app → Logs**. Pastikan GitHub memuat sel
 python -m unittest discover -s tests -v
 ```
 
-Pengujian mencakup 21 fitur, tiga pilihan status kuliah, konsistensi input berkategori besar-kecil/ber-spasi, koreksi `Oct-49`, input tidak valid, inferensi dari CSV contoh, dan konsistensi confusion matrix.
+Pengujian mencakup 13 input, konsistensi input berkategori besar-kecil/ber-spasi, koreksi `Oct-49`, input tidak valid, inferensi dari CSV contoh, dan konsistensi confusion matrix.

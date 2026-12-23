@@ -33,11 +33,7 @@ LABELS = {
     'sertifikasi_it': 'Sertifikasi IT',
 }
 
-GROUPS = [
-    ('Profil dan pendidikan', ['kode_kota','indeks_pembangunan_kota','jenis_kelamin','status_kuliah','pendidikan','jurusan','tanggal_daftar']),
-    ('Pengalaman dan pekerjaan', ['pengalaman_relevan','ukuran_perusahaan','tipe_perusahaan','jeda_pindah_kerja_thn','skor_kepuasan_kerja','persentase_kenaikan_gaji','jarak_rumah_ke_kantor_km','estimasi_gaji_bulanan_juta']),
-    ('Pelatihan dan pengembangan', ['jam_pelatihan','sumber_info','skor_tes_awal','jumlah_modul_selesai','kegiatan_ekstrakurikuler','sertifikasi_it']),
-]
+GROUPS = [('Profil dan pendidikan', ['kode_kota', 'indeks_pembangunan_kota', 'pendidikan', 'jurusan', 'tanggal_daftar']), ('Pengalaman dan pekerjaan', ['ukuran_perusahaan', 'jeda_pindah_kerja_thn', 'skor_kepuasan_kerja', 'persentase_kenaikan_gaji', 'estimasi_gaji_bulanan_juta']), ('Pelatihan dan pengembangan', ['jam_pelatihan', 'skor_tes_awal', 'jumlah_modul_selesai'])]
 
 NUMERIC_PARAMS = {
     'indeks_pembangunan_kota': {'min_value':0.0,'max_value':1.0,'step':0.01,'format':'%.2f'},
@@ -115,6 +111,6 @@ def input_field_names(schema):
 def check_groups(schema):
     all_fields=[col for _,group in GROUPS for col in group]
     expected=input_field_names(schema)
-    assert len(all_fields)==len(expected)==21
-    assert len(set(all_fields))==21
+    assert len(all_fields)==len(expected)==13
+    assert len(set(all_fields))==13
     assert set(expected)==set(all_fields)

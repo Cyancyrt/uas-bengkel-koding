@@ -136,32 +136,6 @@
       "min": null
     },
     {
-      "name": "jenis_kelamin",
-      "kind": "category",
-      "options": [
-        "lainnya",
-        "laki-laki",
-        "perempuan"
-      ]
-    },
-    {
-      "name": "pengalaman_relevan",
-      "kind": "category",
-      "options": [
-        "ada",
-        "tidak ada"
-      ]
-    },
-    {
-      "name": "status_kuliah",
-      "kind": "category",
-      "options": [
-        "kuliah paruh waktu",
-        "kuliah penuh waktu",
-        "tidak kuliah"
-      ]
-    },
-    {
       "name": "pendidikan",
       "kind": "category",
       "options": [
@@ -199,18 +173,6 @@
       ]
     },
     {
-      "name": "tipe_perusahaan",
-      "kind": "category",
-      "options": [
-        "lainnya",
-        "lsm",
-        "sektor publik",
-        "startup berpendanaan",
-        "startup tahap awal",
-        "swasta (pt)"
-      ]
-    },
-    {
       "name": "jeda_pindah_kerja_thn",
       "kind": "category",
       "options": [
@@ -230,17 +192,6 @@
     {
       "name": "tanggal_daftar",
       "kind": "date"
-    },
-    {
-      "name": "sumber_info",
-      "kind": "category",
-      "options": [
-        "iklan",
-        "instagram",
-        "linkedin",
-        "teman",
-        "website kampus"
-      ]
     },
     {
       "name": "skor_tes_awal",
@@ -263,52 +214,9 @@
       "min": null
     },
     {
-      "name": "jarak_rumah_ke_kantor_km",
-      "kind": "number",
-      "min": 0
-    },
-    {
-      "name": "kegiatan_ekstrakurikuler",
-      "kind": "category",
-      "options": [
-        "olahraga",
-        "relawan",
-        "seni",
-        "tidak ada"
-      ]
-    },
-    {
       "name": "estimasi_gaji_bulanan_juta",
       "kind": "number",
       "min": 0
-    },
-    {
-      "name": "sertifikasi_it",
-      "kind": "category",
-      "options": [
-        "analytics translator",
-        "applied statistics pr",
-        "automl practitioner",
-        "bi dashboard master",
-        "big data architect li",
-        "certified data wrangl",
-        "cloud etl associate",
-        "computer vision start",
-        "data ethics officer",
-        "data governance basic",
-        "data science bootcamp",
-        "deep learning practit",
-        "experiment design pro",
-        "feature store admin",
-        "graph analytics cert",
-        "ml ops foundations",
-        "nlp engineer basic",
-        "python automation cer",
-        "sql performance speci",
-        "streaming data engine",
-        "tidak ada",
-        "time series specialis"
-      ]
     }
   ],
   "raw_columns": [
@@ -401,6 +309,16 @@
     "numpy": "2.3.5",
     "imblearn": "0.14.1"
   },
-  "ui_release": "2.0.0",
-  "ui_normalization": "Kategori dibuat unik setelah trim+lower+penggabungan whitespace; placeholder dianggap tidak diketahui. Fitur dan model tidak diubah."
+  "ui_release": "13 input; model asli 21 fitur; fitur tersembunyi missing; belum dievaluasi ulang",
+  "ui_normalization": "Kategori dibuat unik setelah trim+lower+penggabungan whitespace; placeholder dianggap tidak diketahui. Fitur dan model tidak diubah.",
+  "hidden_features": [
+    "jenis_kelamin",
+    "pengalaman_relevan",
+    "status_kuliah",
+    "tipe_perusahaan",
+    "sumber_info",
+    "jarak_rumah_ke_kantor_km",
+    "kegiatan_ekstrakurikuler",
+    "sertifikasi_it"
+  ]
 }

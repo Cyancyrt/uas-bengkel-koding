@@ -1,6 +1,6 @@
 """Production inference utilities. Never fit the estimator or resample during inference.
 
-Only the 21 notebook-approved raw features are accepted for user input.
+Only the 13 selected raw features are accepted for user input.
 The saved model itself expects the full 26-column raw frame; excluded columns
 are restored as missing values, then dropped by the unchanged fitted pipeline.
 """
@@ -25,8 +25,8 @@ def load_release(root=ROOT):
     model=joblib.load(root/'model.joblib')
     check_groups(schema)
     features=input_field_names(schema)
-    if len(features)!=21 or len(set(features))!=21:
-        raise ValueError('Jumlah fitur form tidak sesuai dengan 21 fitur model.')
+    if len(features)!=13 or len(set(features))!=13:
+        raise ValueError('Jumlah fitur form tidak sesuai dengan 13 fitur formulir.')
     if schema['model']!='Decision Tree' or abs(float(schema['threshold'])-0.734375)>1e-8:
         raise ValueError('Metadata model final tidak sesuai notebook presentasi.')
     if schema['raw_columns'] is None or len(schema['raw_columns'])!=26:
@@ -99,7 +99,7 @@ def prepare_frame(raw, schema, strict=True):
                 row=_first_bad(invalid)
                 raise ValueError(f'Kolom {name}: kategori tidak dikenal pada baris {row}: {vals.iloc[row-1]!r}. Gunakan opsi di template/form.')
             df[name]=vals.where(vals.notna(),np.nan)
-    # The original fitted pipeline is unmodified; 5 excluded features are NA.
+    # The original fitted pipeline is unmodified; 5 excluded and 8 hidden features are NA.
     result=df.reindex(columns=schema['raw_columns']).copy()
     for name in schema['numeric']:
         result[name]=pd.to_numeric(result[name],errors='coerce').astype(float)

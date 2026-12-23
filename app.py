@@ -69,6 +69,7 @@ def score_metrics(values, prefix='Testing'):
 def show_result(label,score, completeness):
     st.divider()
     st.subheader('Hasil prediksi')
+    st.caption('Mode 13 input: delapan fitur lain diperlakukan sebagai missing; performa belum diuji ulang.')
     left,right=st.columns([1.45,1],gap='large')
     with left:
         if label==1:
@@ -79,9 +80,9 @@ def show_result(label,score, completeness):
         st.progress(float(np.clip(score,0,1)))
         st.caption('Skor tidak dijamin sebagai probabilitas yang terkalibrasi. Hasil merupakan simulasi pembelajaran, bukan penilaian terhadap seseorang.')
     with right:
-        st.metric('Input yang terisi',f'{completeness}/21')
+        st.metric('Input yang terisi',f'{completeness}/13')
         st.metric('Selisih dari ambang',f'{(score-THRESHOLD)*100:+.2f} poin')
-        if completeness<15:
+        if completeness<13:
             st.info('Sebagian fitur masih kosong. Interpretasi prediksi perlu lebih hati-hati.')
 
 
@@ -93,7 +94,7 @@ def update_demo(reset=False):
 
 def individual_page():
     header('PREDIKSI INTERAKTIF','Prediksi satu peserta',
-           'Isi 21 fitur yang digunakan model final. Nilai kosong akan ditangani oleh pipeline saat prediksi.')
+           'Isi 13 fitur teratas. Delapan fitur model lainnya dikirim sebagai nilai kosong. Nilai kosong akan ditangani oleh pipeline saat prediksi.')
     a,b,_=st.columns([1,1,3])
     with a:
         if st.button('Isi contoh ilustratif',use_container_width=True):
@@ -105,7 +106,7 @@ def individual_page():
 
     results={}
     fields={x['name']:x for x in schema['fields']}
-    with st.form('input_21_fitur'):
+    with st.form('input_13_fitur'):
         for i,(heading,names) in enumerate(GROUPS,1):
             st.markdown(f'#### {i}. {heading}')
             cols=st.columns(2,gap='large')
@@ -143,19 +144,19 @@ def individual_page():
     if 'latest_single' in st.session_state:
         latest=st.session_state['latest_single']
         show_result(latest['label'],latest['score'],latest['count'])
-        with st.expander('Lihat 21 nilai input yang digunakan'):
+        with st.expander('Lihat 13 nilai input yang digunakan'):
             shown=pd.DataFrame([latest['data']]).rename(columns=LABELS)
             st.dataframe(shown,use_container_width=True,hide_index=True)
 
 
 def batch_page():
     header('PREDIKSI MASSAL','Prediksi menggunakan CSV',
-           'Unggah data hingga 1.000 baris sekaligus. Kolom harus mengikuti 21 nama fitur yang ada di template.')
+           'Unggah data hingga 1.000 baris sekaligus. Kolom harus mengikuti 13 nama fitur yang ada di template.')
     template=pd.DataFrame(columns=FEATURES)
     left,right=st.columns(2)
     with left:
         st.download_button('Unduh template CSV kosong',data=template.to_csv(index=False).encode('utf-8-sig'),
-                           file_name='template_careersignal_21_fitur.csv',mime='text/csv',use_container_width=True)
+                           file_name='template_careersignal_13_fitur.csv',mime='text/csv',use_container_width=True)
     with right:
         example=Path(__file__).resolve().parent/'contoh_input.csv'
         st.download_button('Unduh CSV contoh',data=example.read_bytes(),
@@ -198,7 +199,8 @@ def batch_page():
 def audit_page():
     header('EVALUASI & METODOLOGI','Bagaimana model dipilih?',
            'Ringkasan tahapan UAS, konfigurasi model, serta batasan hasil pada data pengujian.')
-    st.markdown('### Kinerja pada data testing')
+    st.warning('Mode 13 input belum dievaluasi ulang. Angka berikut hanya berlaku untuk model asli 21 fitur dengan input lengkap.')
+    st.markdown('### Kinerja model asli pada data testing')
     score_metrics(schema['test'])
     st.caption('Angka bersumber dari hasil model yang tersimpan, bukan dihitung dari data pengunjung.')
     with st.expander('Bandingkan dengan data validation',expanded=False):
@@ -220,7 +222,7 @@ def audit_page():
     st.warning('Recall 55,35%: masih ada peserta yang ingin pindah tetapi tidak terdeteksi. Jangan gunakan untuk keputusan SDM otomatis.')
     st.markdown('### Konfigurasi model aktif')
     cfg=[
-        ('Model','Decision Tree'),('Jumlah fitur','21 dari 26 fitur mentah'),
+        ('Model','Decision Tree'),('Jumlah fitur','13 input; model asli 21 fitur'),
         ('Balancing ketika training','Undersampling 8.000 + SMOTENC'),
         ('Pemilihan pengaturan','RandomizedSearchCV + Stratified 5-Fold'),
         ('Criterion','entropy'),('max_depth','8'),('min_samples_leaf','3'),
@@ -251,13 +253,14 @@ def audit_page():
 def home_page():
     header('UAS BENGKEL KODING / DATA SCIENCE','CareerSignal',
            'Aplikasi demonstrasi prediksi keinginan pindah kerja. Memakai pipeline Decision Tree final dari notebook UAS Siap Presentasi Dosen.')
-    st.markdown('<div class="tag">MODEL AKTIF  ·  DECISION TREE  ·  21 FITUR</div>',unsafe_allow_html=True)
+    st.markdown('<div class="tag">MODEL AKTIF  ·  DECISION TREE  ·  13 INPUT</div>',unsafe_allow_html=True)
+    st.caption("Metrik historis model asli 21 fitur; bukan hasil evaluasi mode 13 input.")
     score_metrics(METRICS)
     st.write('')
     st.subheader('Tiga langkah untuk menggunakan aplikasi')
     columns=st.columns(3,gap='medium')
     cards=[
-        ('01 / INPUT','Masukkan data','Isi 21 fitur pada formulir atau unggah CSV dengan format yang sesuai.'),
+        ('01 / INPUT','Masukkan data','Isi 13 fitur pada formulir atau unggah CSV dengan format yang sesuai.'),
         ('02 / PROSES','Model memprediksi','Pipeline membersihkan, mengubah, lalu memproses input. Balancing tidak dilakukan saat prediksi.'),
         ('03 / HASIL','Lihat hasil','Skor dibandingkan dengan threshold 0,734375 untuk menentukan prediksi kelas.'),
     ]
@@ -278,7 +281,7 @@ with st.sidebar:
     st.divider()
     st.markdown('**Model aktif**')
     st.write('Decision Tree')
-    st.caption('21 fitur · RUS 8.000 + SMOTENC')
+    st.caption('13 input · model 21 fitur · RUS 8.000 + SMOTENC')
     st.caption(f'Threshold {THRESHOLD:.6f}')
     st.divider()
     st.caption('Data tidak disimpan sebagai dataset pelatihan. Gunakan hanya untuk kepentingan UAS.')
